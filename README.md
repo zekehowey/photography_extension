@@ -7,26 +7,37 @@ browser, so it works on sites that block automated tools (Instagram, Reddit,
 
 ## Using it
 
+Click the extension's icon to open the **Lookbook side panel**. It stays open
+next to the page while you browse, so you can copy details (photographer,
+camera, film…) straight from a post into the tag fields.
+
 - **Right-click any image → Add to Lookbook.** Works even when a site hides the
   image under an invisible layer (Instagram) or inside a link, and takes the
-  largest size the page offers.
-- **Pick several at once:** click the extension's icon → **Pick images on this
-  page** (or press <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>L</kbd>). Every
-  sizeable image gets an outline and a checkbox in its corner; tick the ones
-  you want, then **Add**. Only the checkboxes take clicks, so you can keep
-  using the page while picking: step through carousels (Instagram, Reddit
-  galleries) and tick each slide as it appears. Images inside web components'
-  shadow roots are found too. Images you've already collected are marked.
+  largest size the page offers. The side panel opens with the photo in it.
+- **Pick several at once:** **Pick images on this page** in the panel (or
+  <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>L</kbd>). Every sizeable image gets an
+  outline and a checkbox in its corner; tick the ones you want, then **Add**.
+  Only the checkboxes take clicks, so you can keep using the page while
+  picking: step through carousels (Instagram, Reddit galleries) and tick each
+  slide as it appears. Images you've already collected are marked.
   <kbd>Esc</kbd> closes the picker.
-- The icon shows how many images you've collected. Its popup shows them, lets
-  you remove any, and has **Send to Lookbook**.
-- **Send to Lookbook** opens the Lookbook's upload page with everything already
-  in the list (signing in first if needed). Tag, crop, mark private and upload
-  as usual. Each photo remembers the page it came from, shown as a "via …" link
-  in the Lookbook's viewer.
+- **In the panel**, for each photo: **Crop** (with **Auto-trim border** for
+  frames and film rebates) or remove it. For the batch: tags in every category,
+  with autocomplete from the tags already in your Lookbook, and **Make
+  private**.
+- **Upload** resizes, crops and colour-analyses each photo in the panel, exactly
+  like the Lookbook's upload page, and uploads it with the page it came from as
+  its source link. Uploaded photos leave the panel; anything that fails stays
+  with its error.
+- Your typed tags, crops and collected photos are kept if you close the panel.
+- **Finish on the website instead** still opens the Lookbook's upload page with
+  everything in it.
+
+The first time, sign in with your Lookbook password in the panel. It stays
+signed in for 30 days (or until the password changes).
 
 Images are downloaded as soon as you collect them (some sites' image links
-expire), and kept in the extension until they're handed to the Lookbook.
+expire), and kept in the extension until they're uploaded.
 
 ## Installing
 
@@ -43,9 +54,15 @@ Works in Chrome, Edge, Arc, Brave and other Chromium browsers.
 To update, replace the folder with a newer build and click the reload icon on
 the extension's card in `chrome://extensions`.
 
+The manifest's `key` pins the extension's ID to
+`ogjlfjgphhhpjoefmgjlocdmipogdbeb` wherever it's loaded from. The Lookbook
+trusts uploads from exactly that origin (`csrf.trustedOrigins` in its
+`vite.config.ts`). Only the public key is in the repository; the matching
+private key, needed to sign `.crx` builds, is kept outside it.
+
 The extension sends images to `https://photos.howey.dev`. To use a
 different address (e.g. `http://localhost:5173` while developing the Lookbook),
-change it under **Settings** in the popup.
+change it under **Settings** in the side panel.
 
 ## Developing
 
@@ -61,16 +78,18 @@ scripts also need the page to be reloaded).
 
 ### How it's put together
 
-| File                        | What it does                                                                     |
-| --------------------------- | -------------------------------------------------------------------------------- |
-| `public/manifest.json`      | Extension manifest (Manifest V3)                                                 |
-| `src/background.ts`         | Right-click menu, downloading and storing images, the icon count, sending        |
-| `src/content/tracker.ts`    | On every page: finds the image under the cursor, fetches stubborn images, toasts |
-| `src/content/Picker.svelte` | The "Pick images" overlay, injected only when asked for                          |
-| `src/content/bridge.ts`     | Injected into the Lookbook's `/upload` page to hand over the images              |
-| `src/popup/Popup.svelte`    | The popup                                                                        |
-| `src/lib/images.ts`         | Finding images on a page (srcset, `<picture>`, overlays, CSS backgrounds)        |
-| `src/lib/store.ts`          | The collection, in the extension's IndexedDB                                     |
+| File                             | What it does                                                                     |
+| -------------------------------- | -------------------------------------------------------------------------------- |
+| `public/manifest.json`           | Extension manifest (Manifest V3)                                                 |
+| `src/background.ts`              | Right-click menu, downloading and storing images, the icon count, sending        |
+| `src/content/tracker.ts`         | On every page: finds the image under the cursor, fetches stubborn images, toasts |
+| `src/content/Picker.svelte`      | The "Pick images" overlay, injected only when asked for                          |
+| `src/content/bridge.ts`          | Injected into the Lookbook's `/upload` page to hand over the images              |
+| `src/sidepanel/SidePanel.svelte` | The side panel: sign-in, photos, cropping, tags, uploading                       |
+| `src/lib/api.ts`                 | Talking to the Lookbook (sign-in token, tags, uploads)                           |
+| `src/shared/`                    | Copied from the Lookbook: tag editor, crop editor, image preparation, colours    |
+| `src/lib/images.ts`              | Finding images on a page (srcset, `<picture>`, overlays, CSS backgrounds)        |
+| `src/lib/store.ts`               | The collection, in the extension's IndexedDB                                     |
 
 The bridge and the upload page talk with `window.postMessage`
 (`lookbook-extension:hello` / `:import`, `lookbook-upload:ready` / `:received`);

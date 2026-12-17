@@ -2,7 +2,8 @@
 	"manifest_version": 3,
 	"name": "Lookbook",
 	"description": "Collect images from any website into your Lookbook.",
-	"version": "0.2.1",
+	"version": "0.3.0",
+	"key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAvV8b5p0qNUIdobr1cbYR5t8ksMWDbEGe3Y1hsWQwE/5yLvdxITYUUkM5GsXkByvHkXuezm3O9Cgkr5GL0T7QnoQHNw4pnx2xQGCanYvqvcpIcFl1k09tAXjoP1+I2nVNeH8vbiJtE1KHKlRWo8SHokLNDrw9s1VW6rbpsBuYXWzWbc7tANrZtTb1XvKpnoyGFPC3j2UBsw9/oZYJ3vdGYDGl71X1RJm00EFqpe3SU+B0CHfoINcAhduGSxssJqttmwazyNBddoW+8V20W7atYP+mBRcpXEIiIu8Sjc4yIgvb1+JYk7uoWyq1u3qHvS3wS4CQ6BzPYupWEmy1TIW2cQIDAQAB",
 	"icons": {
 		"16": "icons/16.png",
 		"32": "icons/32.png",
@@ -10,18 +11,20 @@
 		"128": "icons/128.png"
 	},
 	"action": {
-		"default_popup": "popup.html",
-		"default_title": "Lookbook",
+		"default_title": "Open Lookbook",
 		"default_icon": {
 			"16": "icons/16.png",
 			"32": "icons/32.png"
 		}
 	},
+	"side_panel": {
+		"default_path": "sidepanel.html"
+	},
 	"background": {
 		"service_worker": "background.js",
 		"type": "module"
 	},
-	"permissions": ["contextMenus", "storage", "scripting", "unlimitedStorage"],
+	"permissions": ["contextMenus", "storage", "scripting", "unlimitedStorage", "sidePanel"],
 	"host_permissions": ["<all_urls>"],
 	"content_scripts": [
 		{
@@ -32,7 +35,9 @@
 	],
 	"commands": {
 		"pick-images": {
-			"suggested_key": { "default": "Alt+Shift+L" },
+			"suggested_key": {
+				"default": "Alt+Shift+L"
+			},
 			"description": "Pick images on this page"
 		}
 	}

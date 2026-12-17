@@ -19,6 +19,12 @@ import {
 const MENU_ID = 'add-to-lookbook';
 const MAX_BYTES = 40 * 1024 * 1024;
 
+/** Clicking the toolbar icon opens the side panel. */
+function usePanel() {
+	chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true }).catch(() => undefined);
+}
+usePanel();
+
 chrome.runtime.onInstalled.addListener(() => {
 	chrome.contextMenus.create({
 		id: MENU_ID,
@@ -28,7 +34,10 @@ chrome.runtime.onInstalled.addListener(() => {
 	});
 	updateBadge();
 });
-chrome.runtime.onStartup.addListener(updateBadge);
+chrome.runtime.onStartup.addListener(() => {
+	usePanel();
+	updateBadge();
+});
 
 async function updateBadge() {
 	const count = await countImages();
@@ -102,6 +111,9 @@ function describe(result: AddResult): string {
 
 chrome.contextMenus.onClicked.addListener(async (info, tab) => {
 	if (info.menuItemId !== MENU_ID || !tab?.id) return;
+	// open the side panel right away (only allowed directly in response to the click),
+	// so the photo shows up there ready to tag
+	chrome.sidePanel.open({ windowId: tab.windowId }).catch(() => undefined);
 	// The page script knows the real image under the cursor (and its largest size).
 	const fromPage = (await tellTab(tab.id, { type: 'get-context-target' })) as FoundImage | null;
 	const image = fromPage ?? (info.srcUrl ? { url: info.srcUrl, alt: '' } : null);
