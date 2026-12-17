@@ -3,6 +3,7 @@
  * checkbox. Running it again closes it.
  */
 import { mount, unmount } from 'svelte';
+import { createOverlay } from '../lib/overlay.ts';
 import Picker from './Picker.svelte';
 
 declare global {
@@ -14,10 +15,7 @@ declare global {
 if (window.__lookbookPicker) {
 	window.__lookbookPicker();
 } else {
-	// a shadow root keeps the page's CSS and ours apart
-	const host = document.createElement('lookbook-picker');
-	const shadow = host.attachShadow({ mode: 'open' });
-	document.documentElement.append(host);
+	const { host, shadow } = createOverlay('picker');
 
 	const close = () => {
 		unmount(app);

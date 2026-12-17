@@ -36,12 +36,24 @@ function composedParent(el: Element): Element | null {
 	return root instanceof ShadowRoot ? root.host : null;
 }
 
-/** Every element in the document, including those inside shadow roots. */
-function* allElements(
+/** Skips the extension's own UI and things that never hold photos. */
+const skipSubtree: NodeFilter = {
+	acceptNode(node) {
+		const el = node as Element;
+		if (el.hasAttribute('data-lookbook-extension')) return NodeFilter.FILTER_REJECT;
+		if (el instanceof SVGElement || el.localName === 'script' || el.localName === 'style') {
+			return NodeFilter.FILTER_REJECT;
+		}
+		return NodeFilter.FILTER_ACCEPT;
+	}
+};
+
+/** Every element in the document, including those inside shadow roots (capped). */
+export function* allElements(
 	root: Document | ShadowRoot = document,
 	limit = { left: 20000 }
 ): Generator<Element> {
-	const walker = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT);
+	const walker = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT, skipSubtree);
 	for (let node = walker.nextNode(); node && limit.left > 0; node = walker.nextNode()) {
 		limit.left--;
 		const el = node as Element;
@@ -51,20 +63,42 @@ function* allElements(
 	}
 }
 
-/** Elements under a point, looking inside shadow roots (deepest first). */
-function elementsAt(
-	x: number,
-	y: number,
-	root: Document | ShadowRoot = document,
-	depth = 0
-): Element[] {
-	const out: Element[] = [];
-	for (const el of root.elementsFromPoint(x, y)) {
-		const shadow = shadowOf(el);
-		if (shadow && shadow !== root && depth < 12) out.push(...elementsAt(x, y, shadow, depth + 1));
-		out.push(el);
+/** The open modal <dialog>, if any (anything outside it can't be clicked). */
+export function openModalDialog(): HTMLDialogElement | null {
+	let found: HTMLDialogElement | null = null;
+	for (const el of allElements()) {
+		if (el instanceof HTMLDialogElement && el.matches(':modal')) found = el;
 	}
-	return [...new Set(out)];
+	return found;
+}
+
+/**
+ * The first image under a point, searching inside shadow roots: front to back,
+ * going into each component as it's met, and stopping at the first image.
+ *
+ * Each shadow root is searched once, and only for its own elements (a root's
+ * elementsFromPoint also lists everything around it). The search is capped, so
+ * even pages with deeply nested components (Reddit) answer instantly.
+ */
+function firstAt<T>(x: number, y: number, test: (el: Element) => T | null): T | null {
+	const visited = new Set<Node>();
+	let budget = 150; // elementsFromPoint calls
+	const search = (root: Document | ShadowRoot, depth: number): T | null => {
+		if (visited.has(root) || depth > 40 || budget-- <= 0) return null;
+		visited.add(root);
+		for (const el of root.elementsFromPoint(x, y)) {
+			if (el.getRootNode() !== root) continue;
+			const shadow = shadowOf(el);
+			if (shadow) {
+				const inside = search(shadow, depth + 1);
+				if (inside) return inside;
+			}
+			const found = test(el);
+			if (found) return found;
+		}
+		return null;
+	};
+	return search(document, 0);
 }
 
 // ---- image sources ----
@@ -132,11 +166,7 @@ export function asImage(el: Element): FoundImage | null {
 
 /** The image under a point, looking through invisible overlays and into shadow roots. */
 export function imageAt(x: number, y: number): FoundImage | null {
-	for (const el of elementsAt(x, y)) {
-		const found = asImage(el);
-		if (found) return found;
-	}
-	return null;
+	return firstAt(x, y, asImage);
 }
 
 // ---- where an image actually shows ----
@@ -155,7 +185,12 @@ export interface Clipper {
 	y: boolean;
 }
 
+const clipperCache = new WeakMap<Element, Clipper[]>();
+
+/** Ancestors that clip an element. Cached: the page's structure rarely changes. */
 export function findClippers(el: Element): Clipper[] {
+	const cached = clipperCache.get(el);
+	if (cached) return cached;
 	const out: Clipper[] = [];
 	for (let p = composedParent(el); p && p !== document.documentElement; p = composedParent(p)) {
 		const style = getComputedStyle(p);
@@ -163,6 +198,7 @@ export function findClippers(el: Element): Clipper[] {
 		const y = style.overflowY !== 'visible';
 		if (x || y) out.push({ el: p, x, y });
 	}
+	clipperCache.set(el, out);
 	return out;
 }
 
@@ -198,22 +234,34 @@ export interface Candidate extends FoundImage {
 	clippers: Clipper[];
 }
 
-/** Every reasonably sized image on the page, including inside shadow roots, without duplicates. */
-export function findCandidates(): Candidate[] {
+/**
+ * Every reasonably sized image near the visible part of the page, including
+ * inside shadow roots, without duplicates. Images far above or below are left
+ * out (the picker scans again as you scroll), and CSS background images are
+ * only checked while the scan is within its time budget, so huge pages stay
+ * responsive.
+ */
+export function findCandidates(budgetMs = 40): Candidate[] {
+	const start = performance.now();
 	const seen = new Set<string>();
 	const out: Candidate[] = [];
+	const nearView = (el: Element) => {
+		const r = el.getBoundingClientRect();
+		return r.bottom > -innerHeight && r.top < innerHeight * 2;
+	};
 	for (const el of allElements()) {
-		// images in carousels may be off to the side, so judge by size, not position
 		if (el instanceof HTMLImageElement) {
+			// carousel slides may be off to the side, so judge by size, not position
 			const big = (el.naturalWidth >= MIN_SIZE && el.naturalHeight >= MIN_SIZE) || bigEnough(el);
-			if (!big) continue;
-		} else if (!bigEnough(el)) {
+			if (!big || !nearView(el)) continue;
+		} else if (performance.now() - start > budgetMs || !bigEnough(el) || !nearView(el)) {
 			continue;
 		}
 		const found = asImage(el);
 		if (!found || seen.has(found.url)) continue;
 		seen.add(found.url);
 		out.push({ ...found, el, clippers: findClippers(el) });
+		if (out.length >= 200) break;
 	}
 	return out;
 }

@@ -15,11 +15,18 @@
 	/** images that are already in the collection */
 	let collected = $state(new Set<string>());
 	let busy = $state(false);
+	let scanned = $state(false);
 	let message = $state('');
 
-	/** Re-finds images: pages load more as you scroll, and carousels as you swipe. */
-	function refresh() {
+	/**
+	 * Re-finds images: pages load more as you scroll, and carousels as you swipe.
+	 * Returns how long the scan took, so slow pages get scanned less often.
+	 */
+	function refresh(): number {
+		const start = performance.now();
 		candidates = findCandidates();
+		scanned = true;
+		return performance.now() - start;
 	}
 
 	/**
@@ -80,18 +87,24 @@
 
 		let frame = 0;
 		const loop = () => {
-			measure();
+			if (!document.hidden) measure();
 			frame = requestAnimationFrame(loop);
 		};
 		loop();
-		const timer = setInterval(refresh, 800);
+		// scan again every ~0.8s, or less often if scanning this page is slow
+		let timer: ReturnType<typeof setTimeout>;
+		const rescan = () => {
+			const took = document.hidden ? 0 : refresh();
+			timer = setTimeout(rescan, Math.min(5000, Math.max(800, took * 10)));
+		};
+		timer = setTimeout(rescan, 800);
 		const onkey = (e: KeyboardEvent) => {
 			if (e.key === 'Escape') onclose();
 		};
 		addEventListener('keydown', onkey, true);
 		return () => {
 			cancelAnimationFrame(frame);
-			clearInterval(timer);
+			clearTimeout(timer);
 			removeEventListener('keydown', onkey, true);
 		};
 	});
@@ -136,7 +149,7 @@
 			{#if message}
 				{message}
 			{:else if candidates.length === 0}
-				Looking for images…
+				{scanned ? 'No images found on this page' : 'Looking for images…'}
 			{:else}
 				Tick the box on each image · {selected.size} selected
 			{/if}
