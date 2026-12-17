@@ -1,0 +1,26 @@
+name: Build
+
+# Type-checks and builds the extension. The built extension is attached to
+# each run as "lookbook-extension": download it, unzip, and load it unpacked.
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run check
+      - run: npm run lint
+      - run: npm run build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lookbook-extension
+          path: dist
