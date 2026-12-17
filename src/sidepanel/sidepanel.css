@@ -6,6 +6,7 @@
 	--line: #dcdcd7;
 	--hover: #e7e7e2;
 	--danger: #b42318;
+	--pad: 1rem;
 	--ease: cubic-bezier(0.22, 0.75, 0.2, 1);
 	color-scheme: light dark;
 }
@@ -47,7 +48,11 @@ html {
 
 body {
 	margin: 0;
-	width: 340px;
+	min-width: 280px;
+}
+
+a {
+	color: inherit;
 }
 
 button,
@@ -77,6 +82,7 @@ p {
 	padding: 0;
 	background: none;
 	cursor: pointer;
+	text-decoration: none;
 	font-size: 0.8125rem;
 	color: var(--muted);
 	transition: color 150ms;
@@ -107,20 +113,35 @@ p {
 	opacity: 0.85;
 	background: var(--fg);
 }
+.button.danger {
+	border-color: var(--danger);
+	color: var(--danger);
+}
 .button:disabled {
 	opacity: 0.4;
 	cursor: default;
 }
 
-input[type='url'] {
+input[type='url'],
+input[type='password'] {
 	width: 100%;
 	border: 1px solid var(--line);
 	background: transparent;
-	padding: 0.45rem 0.6rem;
+	padding: 0.5rem 0.625rem;
 }
 
 input:focus-visible,
-button:focus-visible {
+button:focus-visible,
+a:focus-visible {
 	outline: 2px solid var(--fg);
 	outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	*,
+	*::before,
+	*::after {
+		transition-duration: 0ms !important;
+		animation-duration: 0ms !important;
+	}
 }

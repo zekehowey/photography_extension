@@ -1,4 +1,4 @@
-// Builds the extension into dist/. The popup is a normal Vite page; the
+// Builds the extension into dist/. The side panel is a normal Vite page; the
 // background worker and the content scripts are each bundled into a single
 // self-contained file, because content scripts can't load modules.
 import { resolve } from 'node:path';
@@ -18,7 +18,7 @@ const scripts = [
 
 await build({
 	configFile: false,
-	root: resolve(root, 'src/popup'),
+	root: resolve(root, 'src/sidepanel'),
 	base: './',
 	publicDir: resolve(root, 'public'),
 	plugins: [svelte()],
@@ -27,7 +27,7 @@ await build({
 		outDir,
 		emptyOutDir: true,
 		watch,
-		rollupOptions: { input: resolve(root, 'src/popup/popup.html') }
+		rollupOptions: { input: resolve(root, 'src/sidepanel/sidepanel.html') }
 	}
 });
 

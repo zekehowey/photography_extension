@@ -3,6 +3,8 @@
  * to the Lookbook. Shared by the background worker and the popup.
  */
 
+import type { Crop } from '../shared/image.ts';
+
 export interface CollectedImage {
 	id: string;
 	blob: Blob;
@@ -13,6 +15,8 @@ export interface CollectedImage {
 	pageTitle: string;
 	alt: string;
 	addedAt: number;
+	/** set in the side panel's crop editor */
+	crop?: Crop;
 }
 
 const DB_NAME = 'lookbook-extension';
@@ -54,6 +58,11 @@ export function getImage(id: string): Promise<CollectedImage | undefined> {
 
 export async function putImage(image: CollectedImage): Promise<void> {
 	await run('readwrite', (s) => s.put(image));
+}
+
+export async function updateImage(id: string, patch: Partial<CollectedImage>): Promise<void> {
+	const image = await getImage(id);
+	if (image) await putImage({ ...image, ...patch });
 }
 
 export async function removeImages(ids: string[]): Promise<void> {
