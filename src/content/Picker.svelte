@@ -1,16 +1,12 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { findCandidates, type Candidate } from '../lib/images.ts';
+	import { findCandidates, visibleRect, type Candidate, type Rect } from '../lib/images.ts';
 	import type { AddResult, ToBackground } from '../lib/messages.ts';
 
 	let { onclose }: { onclose: () => void } = $props();
 
-	interface Box {
+	interface Box extends Rect {
 		candidate: Candidate;
-		x: number;
-		y: number;
-		w: number;
-		h: number;
 	}
 
 	let candidates: Candidate[] = $state.raw([]);
@@ -21,20 +17,33 @@
 	let busy = $state(false);
 	let message = $state('');
 
-	/** Re-finds images (pages load more as you scroll) and re-measures them. */
+	/** Re-finds images: pages load more as you scroll, and carousels as you swipe. */
 	function refresh() {
 		candidates = findCandidates();
-		measure();
 	}
 
+	/**
+	 * Where each image shows right now, clipped to its carousel or scroll area.
+	 * Runs every frame so the boxes follow sliding carousels and animations, but
+	 * only updates the overlay when something actually moved.
+	 */
 	function measure() {
-		const vw = innerWidth;
-		const vh = innerHeight;
-		boxes = candidates.flatMap((candidate) => {
-			const r = candidate.el.getBoundingClientRect();
-			const visible = r.bottom > 0 && r.right > 0 && r.top < vh && r.left < vw;
-			return visible ? [{ candidate, x: r.left, y: r.top, w: r.width, h: r.height }] : [];
-		});
+		const next: Box[] = [];
+		for (const candidate of candidates) {
+			const r = visibleRect(candidate.el, candidate.clippers);
+			if (r) next.push({ candidate, ...r });
+		}
+		const same =
+			next.length === boxes.length &&
+			next.every(
+				(b, i) =>
+					b.candidate === boxes[i].candidate &&
+					Math.abs(b.x - boxes[i].x) < 0.5 &&
+					Math.abs(b.y - boxes[i].y) < 0.5 &&
+					Math.abs(b.w - boxes[i].w) < 0.5 &&
+					Math.abs(b.h - boxes[i].h) < 0.5
+			);
+		if (!same) boxes = next;
 	}
 
 	function toggle(url: string) {
@@ -47,17 +56,17 @@
 	async function add() {
 		busy = true;
 		message = 'Saving…';
-		const images = candidates
-			.filter((c) => selected.has(c.url))
-			.map(({ url, alt }) => ({ url, alt }));
+		// selected images may have slid out of view; they're still remembered
+		const byUrl = new Map(candidates.map((c) => [c.url, c]));
+		const images = [...selected].map((url) => ({ url, alt: byUrl.get(url)?.alt ?? '' }));
 		const request: ToBackground = { type: 'add-images', images };
 		const result = (await chrome.runtime.sendMessage(request)) as AddResult;
 		const toast = (window as { __lookbookToast?: (text: string) => void }).__lookbookToast;
-		const text =
+		toast?.(
 			`Added ${result.added} to Lookbook` +
-			(result.failed ? ` · ${result.failed} couldn't be saved` : '') +
-			` (${result.total} collected)`;
-		toast?.(text);
+				(result.failed ? ` · ${result.failed} couldn't be saved` : '') +
+				` (${result.total} collected)`
+		);
 		onclose();
 	}
 
@@ -68,54 +77,57 @@
 			.sendMessage(request)
 			.then((urls: string[]) => (collected = new Set(urls)))
 			.catch(() => undefined);
+
 		let frame = 0;
-		const schedule = () => {
-			cancelAnimationFrame(frame);
-			frame = requestAnimationFrame(measure);
+		const loop = () => {
+			measure();
+			frame = requestAnimationFrame(loop);
 		};
+		loop();
+		const timer = setInterval(refresh, 800);
 		const onkey = (e: KeyboardEvent) => {
 			if (e.key === 'Escape') onclose();
 		};
-		addEventListener('scroll', schedule, true);
-		addEventListener('resize', schedule);
 		addEventListener('keydown', onkey, true);
-		const timer = setInterval(refresh, 1200); // carousels and lazy-loaded images
 		return () => {
-			removeEventListener('scroll', schedule, true);
-			removeEventListener('resize', schedule);
-			removeEventListener('keydown', onkey, true);
-			clearInterval(timer);
 			cancelAnimationFrame(frame);
+			clearInterval(timer);
+			removeEventListener('keydown', onkey, true);
 		};
 	});
 </script>
 
+<!-- The page stays fully usable: only the checkboxes take clicks, so carousel
+     arrows, swiping, scrolling and links all keep working. -->
 <div class="layer">
 	{#each boxes as { candidate, x, y, w, h } (candidate.url)}
 		{@const on = selected.has(candidate.url)}
 		{@const done = collected.has(candidate.url)}
-		<button
+		<div
 			class="box"
 			class:on
 			class:done
-			disabled={done}
 			style:transform="translate({x}px, {y}px)"
 			style:width="{w}px"
 			style:height="{h}px"
-			onclick={(e) => {
-				e.preventDefault();
-				e.stopPropagation();
-				toggle(candidate.url);
-			}}
-			aria-pressed={on}
-			aria-label={done ? 'Already collected' : candidate.alt || 'Image'}
 		>
 			{#if done}
 				<span class="tag">Collected</span>
 			{:else}
-				<span class="check" aria-hidden="true">{on ? '✓' : ''}</span>
+				<button
+					class="check"
+					onclick={(e) => {
+						e.preventDefault();
+						e.stopPropagation();
+						toggle(candidate.url);
+					}}
+					aria-pressed={on}
+					aria-label={on ? 'Deselect image' : `Select ${candidate.alt || 'image'}`}
+				>
+					{on ? '✓' : ''}
+				</button>
 			{/if}
-		</button>
+		</div>
 	{/each}
 
 	<div class="bar" role="toolbar" aria-label="Lookbook picker">
@@ -124,9 +136,9 @@
 			{#if message}
 				{message}
 			{:else if candidates.length === 0}
-				No images found on this page
+				Looking for images…
 			{:else}
-				Click images to select · {selected.size} selected
+				Tick the box on each image · {selected.size} selected
 			{/if}
 		</span>
 		<button class="link" onclick={onclose} disabled={busy}>Cancel</button>
@@ -177,29 +189,20 @@
 		position: absolute;
 		top: 0;
 		left: 0;
-		padding: 0;
-		border: 0;
-		background: rgb(0 0 0 / 0.08);
+		pointer-events: none;
 		box-shadow:
-			inset 0 0 0 2px rgb(255 255 255 / 0.9),
-			inset 0 0 0 3px rgb(0 0 0 / 0.35);
-		pointer-events: auto;
-		cursor: pointer;
-		transition: background 120ms;
-	}
-	.box:hover {
-		background: rgb(0 0 0 / 0.18);
+			inset 0 0 0 2px rgb(255 255 255 / 0.85),
+			inset 0 0 0 3px rgb(0 0 0 / 0.3);
 	}
 	.box.on {
-		background: rgb(0 0 0 / 0.3);
+		background: rgb(0 0 0 / 0.25);
 		box-shadow:
 			inset 0 0 0 3px #fff,
 			inset 0 0 0 5px #111;
 	}
 	.box.done {
-		background: rgb(0 0 0 / 0.45);
+		background: rgb(0 0 0 / 0.4);
 		box-shadow: none;
-		cursor: default;
 	}
 	.tag {
 		position: absolute;
@@ -219,13 +222,21 @@
 		left: 8px;
 		display: grid;
 		place-items: center;
-		width: 22px;
-		height: 22px;
-		font-size: 13px;
+		width: 30px;
+		height: 30px;
+		padding: 0;
+		font-size: 15px;
 		line-height: 1;
 		color: #111;
-		background: rgb(255 255 255 / 0.25);
-		border: 1.5px solid #fff;
+		background: rgb(0 0 0 / 0.3);
+		border: 2px solid #fff;
+		box-shadow: 0 1px 4px rgb(0 0 0 / 0.35);
+		pointer-events: auto;
+		cursor: pointer;
+		transition: background 120ms;
+	}
+	.check:hover {
+		background: rgb(255 255 255 / 0.5);
 	}
 	.on .check {
 		background: #fff;
