@@ -12,8 +12,12 @@ browser, so it works on sites that block automated tools (Instagram, Reddit,
   largest size the page offers.
 - **Pick several at once:** click the extension's icon → **Pick images on this
   page** (or press <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>L</kbd>). Every
-  sizeable image gets a checkbox; click the ones you want, then **Add**. Images
-  you've already collected are marked. <kbd>Esc</kbd> closes the picker.
+  sizeable image gets an outline and a checkbox in its corner; tick the ones
+  you want, then **Add**. Only the checkboxes take clicks, so you can keep
+  using the page while picking: step through carousels (Instagram, Reddit
+  galleries) and tick each slide as it appears. Images inside web components'
+  shadow roots are found too. Images you've already collected are marked.
+  <kbd>Esc</kbd> closes the picker.
 - The icon shows how many images you've collected. Its popup shows them, lets
   you remove any, and has **Send to Lookbook**.
 - **Send to Lookbook** opens the Lookbook's upload page with everything already
@@ -39,7 +43,7 @@ Works in Chrome, Edge, Arc, Brave and other Chromium browsers.
 To update, replace the folder with a newer build and click the reload icon on
 the extension's card in `chrome://extensions`.
 
-The extension sends images to `https://lookbook.gisland.workers.dev`. To use a
+The extension sends images to `https://photos.howey.dev`. To use a
 different address (e.g. `http://localhost:5173` while developing the Lookbook),
 change it under **Settings** in the popup.
 

@@ -1,5 +1,5 @@
 /** The Lookbook this extension sends images to. Changeable in the popup. */
-export const DEFAULT_LOOKBOOK_URL = 'https://lookbook.gisland.workers.dev';
+export const DEFAULT_LOOKBOOK_URL = 'https://photos.howey.dev';
 
 export async function getLookbookUrl(): Promise<string> {
 	const { lookbookUrl } = await chrome.storage.sync.get('lookbookUrl');
