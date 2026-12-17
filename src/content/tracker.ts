@@ -5,6 +5,7 @@
  */
 import { imageAt, type FoundImage } from '../lib/images.ts';
 import { blobToDataUrl, type ToBackground, type ToTracker } from '../lib/messages.ts';
+import { createOverlay } from '../lib/overlay.ts';
 
 let lastTarget: FoundImage | null = null;
 
@@ -25,8 +26,9 @@ let toastTimer: ReturnType<typeof setTimeout> | undefined;
 
 function toast(text: string) {
 	if (!toastHost) {
-		toastHost = document.createElement('lookbook-toast');
-		const shadow = toastHost.attachShadow({ mode: 'open' });
+		const overlay = createOverlay('toast');
+		toastHost = overlay.host;
+		const shadow = overlay.shadow;
 		shadow.innerHTML = `<style>
 			div {
 				position: fixed; left: 50%; bottom: 88px; z-index: 2147483647;
@@ -38,7 +40,6 @@ function toast(text: string) {
 			}
 			div.on { opacity: 1; transform: translate(-50%, 0); }
 		</style><div role="status"></div>`;
-		document.documentElement.append(toastHost);
 	}
 	const box = toastHost.shadowRoot!.querySelector('div')!;
 	box.textContent = text;
