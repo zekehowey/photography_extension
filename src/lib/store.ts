@@ -4,6 +4,7 @@
  */
 
 import type { Crop } from '../shared/image.ts';
+import type { TagInput } from '../shared/tags.ts';
 
 export interface CollectedImage {
 	id: string;
@@ -17,6 +18,10 @@ export interface CollectedImage {
 	addedAt: number;
 	/** set in the side panel's crop editor */
 	crop?: Crop;
+	/** who posted it, if the site said (e.g. "u/name" on Reddit) */
+	photographer?: string;
+	/** this photo's tags, once set in the side panel */
+	tags?: TagInput[];
 }
 
 const DB_NAME = 'lookbook-extension';

@@ -5,9 +5,13 @@
  * good deal deeper than the element that was clicked.
  */
 
+import { photographerFor } from './credits.ts';
+
 export interface FoundImage {
 	url: string;
 	alt: string;
+	/** who posted it, if the site says (e.g. "u/name" on Reddit) */
+	photographer?: string;
 }
 
 /** The smallest an image can be on screen to be worth collecting. */
@@ -29,7 +33,7 @@ function shadowOf(el: Element): ShadowRoot | null {
 }
 
 /** The element's parent in the rendered tree: through slots and out of shadow roots. */
-function composedParent(el: Element): Element | null {
+export function composedParent(el: Element): Element | null {
 	if (el.assignedSlot) return el.assignedSlot;
 	if (el.parentElement) return el.parentElement;
 	const root = el.getRootNode();
@@ -166,7 +170,10 @@ export function asImage(el: Element): FoundImage | null {
 
 /** The image under a point, looking through invisible overlays and into shadow roots. */
 export function imageAt(x: number, y: number): FoundImage | null {
-	return firstAt(x, y, asImage);
+	return firstAt(x, y, (el) => {
+		const found = asImage(el);
+		return found ? { ...found, photographer: photographerFor(el) } : null;
+	});
 }
 
 // ---- where an image actually shows ----
@@ -260,7 +267,7 @@ export function findCandidates(budgetMs = 40): Candidate[] {
 		const found = asImage(el);
 		if (!found || seen.has(found.url)) continue;
 		seen.add(found.url);
-		out.push({ ...found, el, clippers: findClippers(el) });
+		out.push({ ...found, photographer: photographerFor(el), el, clippers: findClippers(el) });
 		if (out.length >= 200) break;
 	}
 	return out;
