@@ -41,7 +41,8 @@ async function deliver() {
 			id: item.id,
 			file: new File([blob], `lookbook-${item.id.slice(0, 8)}.${ext}`, { type: blob.type }),
 			sourceUrl: item.pageUrl,
-			sourceTitle: item.pageTitle
+			sourceTitle: item.pageTitle,
+			photographer: item.photographer
 		});
 	}
 

@@ -88,6 +88,7 @@ async function addImages(
 				pageUrl: page.url,
 				pageTitle: page.title,
 				alt: image.alt,
+				photographer: image.photographer,
 				addedAt: Date.now()
 			});
 			result.added++;
@@ -116,7 +117,7 @@ chrome.contextMenus.onClicked.addListener(async (info, tab) => {
 	chrome.sidePanel.open({ windowId: tab.windowId }).catch(() => undefined);
 	// The page script knows the real image under the cursor (and its largest size).
 	const fromPage = (await tellTab(tab.id, { type: 'get-context-target' })) as FoundImage | null;
-	const image = fromPage ?? (info.srcUrl ? { url: info.srcUrl, alt: '' } : null);
+	const image: FoundImage | null = fromPage ?? (info.srcUrl ? { url: info.srcUrl, alt: '' } : null);
 	if (!image) {
 		await tellTab(tab.id, { type: 'toast', text: 'No image found here' });
 		return;
@@ -189,7 +190,8 @@ async function handle(message: ToBackground, sender: chrome.runtime.MessageSende
 				id: i.id,
 				type: i.blob.type,
 				pageUrl: i.pageUrl,
-				pageTitle: i.pageTitle
+				pageTitle: i.pageTitle,
+				photographer: i.photographer
 			}));
 			return items;
 		}

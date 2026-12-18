@@ -3,10 +3,11 @@
 	import { flip } from 'svelte/animate';
 	import { fade, slide } from 'svelte/transition';
 	import Cropper from '../shared/Cropper.svelte';
-	import TagEditor from '../shared/TagEditor.svelte';
+	import { SvelteSet } from 'svelte/reactivity';
+	import PhotoTagEditor from '../shared/PhotoTagEditor.svelte';
 	import Toggle from '../shared/Toggle.svelte';
 	import { cropPreview, FULL, isFull, prepareImage, type Crop } from '../shared/image.ts';
-	import type { Tag, TagInput } from '../shared/tags.ts';
+	import { slugify, type Tag, type TagInput } from '../shared/tags.ts';
 	import { ApiError, fetchTags, isSignedIn, signIn, signOut, uploadPhoto } from '../lib/api.ts';
 	import { getLookbookUrl, setLookbookUrl } from '../lib/settings.ts';
 	import {
@@ -24,12 +25,56 @@
 		source: string;
 		/** what the list shows: the cropped image once a crop is applied */
 		preview: string;
+		/** this photo's own tags */
+		tags: TagInput[];
 		status: 'waiting' | 'working' | 'done' | 'error';
 		message?: string;
 	}
 
 	let items: Item[] = $state([]);
-	let tags: TagInput[] = $state([]);
+	// Tags typed before any photos are collected; the first photos start with these.
+	let draft = $state({ tags: [] as TagInput[] });
+	// Photos picked to tag on their own. None picked = tagging all of them.
+	const selected = new SvelteSet<string>();
+	let editing = $derived(
+		selected.size
+			? items.filter((i) => selected.has(i.image.id))
+			: items.length
+				? items.filter((i) => i.status !== 'done')
+				: [draft]
+	);
+
+	const tagKey = (t: TagInput) => `${t.category}:${slugify(t.name)}`;
+
+	/** The tags every photo has: what a newly collected photo starts with. */
+	function sharedTags(list: { tags: TagInput[] }[]): TagInput[] {
+		if (!list.length) return draft.tags.map((t) => ({ ...t }));
+		const [first, ...rest] = list;
+		return first.tags
+			.filter((t) => rest.every((i) => i.tags.some((u) => tagKey(u) === tagKey(t))))
+			.map((t) => ({ ...t }));
+	}
+
+	/** A new photo's tags: the shared ones, with its own photographer if the site named one. */
+	function startingTags(image: CollectedImage): TagInput[] {
+		const start = sharedTags(items);
+		if (!image.photographer) return start;
+		return [
+			...start.filter((t) => t.category !== 'photographer'),
+			{ category: 'photographer', name: image.photographer }
+		];
+	}
+
+	/** How many tags a photo has beyond the ones all photos share (shown on its thumbnail). */
+	function extraTags(item: Item): number {
+		const shared = new Set(sharedTags(items).map(tagKey));
+		return item.tags.filter((t) => !shared.has(tagKey(t))).length;
+	}
+
+	function toggleSelected(item: Item) {
+		if (selected.has(item.image.id)) selected.delete(item.image.id);
+		else selected.add(item.image.id);
+	}
 	let makePrivate = $state(false);
 	let suggestions: Tag[] = $state([]);
 	let cropping: Item | null = $state(null);
@@ -62,9 +107,14 @@
 			const source = URL.createObjectURL(image.blob);
 			const crop = image.crop ?? FULL;
 			const preview = isFull(crop) ? source : await cropPreview(image.blob, crop);
-			next.push({ image, source, preview, status: 'waiting' });
+			const tags = image.tags ?? startingTags(image);
+			if (!image.tags) await updateImage(image.id, { tags });
+			next.push({ image: { ...image, tags }, source, preview, tags, status: 'waiting' });
 		}
-		for (const gone of old.values()) release(gone);
+		for (const gone of old.values()) {
+			release(gone);
+			selected.delete(gone.image.id);
+		}
 		items = next;
 	}
 
@@ -155,7 +205,7 @@
 				body.set('height', String(image.height));
 				body.set('color', image.color);
 				body.set('palette', JSON.stringify(image.palette));
-				body.set('tags', JSON.stringify(tags));
+				body.set('tags', JSON.stringify(item.tags));
 				body.set('private', String(makePrivate));
 				if (item.image.pageUrl) body.set('source', item.image.pageUrl);
 				await uploadPhoto(body);
@@ -177,7 +227,8 @@
 			notice = `Uploaded ${uploaded.length} ${uploaded.length === 1 ? 'photo' : 'photos'}.`;
 			if (items.every((i) => i.status === 'done')) {
 				// start the next batch fresh
-				tags = [];
+				draft.tags = [];
+				selected.clear();
 				makePrivate = false;
 				fetchTags().then(
 					(t) => (suggestions = t),
@@ -197,14 +248,26 @@
 
 	let draftLoaded = false;
 	$effect(() => {
-		const draft = { tags: $state.snapshot(tags), makePrivate };
-		if (draftLoaded) chrome.storage.local.set({ draft });
+		const saved = { tags: $state.snapshot(draft.tags), makePrivate };
+		if (draftLoaded) chrome.storage.local.set({ draft: saved });
+	});
+
+	// Each photo's tags are saved with it, so closing the panel loses nothing.
+	const savedTags = new Map<string, string>();
+	$effect(() => {
+		for (const item of items) {
+			const json = JSON.stringify(item.tags);
+			if (savedTags.get(item.image.id) === json) continue;
+			const first = !savedTags.has(item.image.id);
+			savedTags.set(item.image.id, json);
+			if (!first) updateImage(item.image.id, { tags: $state.snapshot(item.tags) });
+		}
 	});
 
 	onMount(() => {
-		chrome.storage.local.get('draft').then(({ draft }) => {
-			const d = draft as { tags?: TagInput[]; makePrivate?: boolean } | undefined;
-			if (d?.tags) tags = d.tags;
+		chrome.storage.local.get('draft').then(({ draft: stored }) => {
+			const d = stored as { tags?: TagInput[]; makePrivate?: boolean } | undefined;
+			if (d?.tags) draft.tags = d.tags;
 			if (d?.makePrivate) makePrivate = d.makePrivate;
 			draftLoaded = true;
 		});
@@ -284,7 +347,23 @@
 						animate:flip={{ duration: 250 }}
 						transition:fade={{ duration: 150 }}
 					>
-						<img src={item.preview} alt={item.image.alt} title={item.image.pageUrl} />
+						<button
+							class="choose"
+							class:on={selected.has(item.image.id)}
+							onclick={() => toggleSelected(item)}
+							disabled={uploading || item.status === 'done'}
+							aria-pressed={selected.has(item.image.id)}
+							aria-label={selected.has(item.image.id)
+								? 'Stop tagging this photo on its own'
+								: 'Tag this photo on its own'}
+							title={item.image.pageUrl}
+						>
+							<img src={item.preview} alt={item.image.alt} />
+							{#if selected.has(item.image.id)}<span class="check" aria-hidden="true">✓</span>{/if}
+							{#if extraTags(item)}
+								<span class="extra" title="Tags only some photos have">+{extraTags(item)}</span>
+							{/if}
+						</button>
 						{#if item.status === 'waiting' || item.status === 'error'}
 							<button
 								class="crop"
@@ -320,8 +399,28 @@
 	</section>
 
 	<section>
-		<h2 class="label">Tags for {items.length === 1 ? 'this photo' : 'these photos'}</h2>
-		<TagEditor bind:tags {suggestions} />
+		<div class="tags-heading">
+			<h2 class="label">
+				{#if selected.size}
+					Tags for {selected.size} selected {selected.size === 1 ? 'photo' : 'photos'}
+				{:else if items.length > 1}
+					Tags for all {items.length} photos
+				{:else}
+					Tags for {items.length === 1 ? 'this photo' : 'these photos'}
+				{/if}
+			</h2>
+			{#if selected.size}
+				<button class="link" onclick={() => selected.clear()}>All photos</button>
+			{/if}
+		</div>
+		<PhotoTagEditor photos={editing} {suggestions} />
+		<p class="hint muted">
+			{#if items.length > 1 && !selected.size}
+				Tags here go on every photo. Tap photos to tag just those; outlined tags are on only some.
+			{:else if selected.size}
+				Only the selected photos change. Tap a photo again, or “All photos”, to go back.
+			{/if}
+		</p>
 	</section>
 
 	<Toggle bind:checked={makePrivate} disabled={uploading}>
@@ -440,6 +539,60 @@
 		aspect-ratio: 1;
 		background: var(--hover);
 		overflow: hidden;
+	}
+	.choose {
+		display: block;
+		width: 100%;
+		height: 100%;
+		padding: 0;
+		border: 0;
+		background: none;
+		cursor: pointer;
+	}
+	.choose:disabled {
+		cursor: default;
+	}
+	.choose.on::after {
+		content: '';
+		position: absolute;
+		inset: 0;
+		box-shadow: inset 0 0 0 3px var(--fg);
+		pointer-events: none;
+	}
+	.check {
+		position: absolute;
+		top: 0.3rem;
+		left: 0.3rem;
+		display: grid;
+		place-items: center;
+		width: 1.2rem;
+		height: 1.2rem;
+		font-size: 0.75rem;
+		color: var(--bg);
+		background: var(--fg);
+	}
+	.extra {
+		position: absolute;
+		right: 0;
+		bottom: 0;
+		padding: 0.15rem 0.35rem;
+		font-size: 0.6875rem;
+		background: var(--bg);
+		font-variant-numeric: tabular-nums;
+	}
+	.tags-heading {
+		display: flex;
+		align-items: baseline;
+		justify-content: space-between;
+		gap: 1rem;
+		margin-bottom: 0.5rem;
+	}
+	.tags-heading h2 {
+		margin: 0;
+	}
+	.hint {
+		margin-top: 0.5rem;
+		font-size: 0.75rem;
 	}
 	li img {
 		display: block;

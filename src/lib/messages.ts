@@ -31,6 +31,7 @@ export interface ItemInfo {
 	type: string;
 	pageUrl: string;
 	pageTitle: string;
+	photographer?: string;
 }
 
 /** Messages between the bridge script and the Lookbook's upload page. */

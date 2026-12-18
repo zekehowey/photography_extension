@@ -65,7 +65,11 @@
 		message = 'Saving…';
 		// selected images may have slid out of view; they're still remembered
 		const byUrl = new Map(candidates.map((c) => [c.url, c]));
-		const images = [...selected].map((url) => ({ url, alt: byUrl.get(url)?.alt ?? '' }));
+		const images = [...selected].map((url) => ({
+			url,
+			alt: byUrl.get(url)?.alt ?? '',
+			photographer: byUrl.get(url)?.photographer
+		}));
 		const request: ToBackground = { type: 'add-images', images };
 		const result = (await chrome.runtime.sendMessage(request)) as AddResult;
 		const toast = (window as { __lookbookToast?: (text: string) => void }).__lookbookToast;

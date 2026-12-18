@@ -21,6 +21,14 @@ camera, film…) straight from a post into the tag fields.
   picking: step through carousels (Instagram, Reddit galleries) and tick each
   slide as it appears. Images you've already collected are marked.
   <kbd>Esc</kbd> closes the picker.
+- **Reddit credit:** images collected on Reddit get the poster (or commenter)
+  as their **Photographer**, as `u/name`. Each image gets the author of the post
+  it's in, so a feed with several posts credits each one correctly.
+- **Tags per photo, edited together:** the tag editor applies to every photo in
+  the panel. Tap photos to select some, and the editor then changes only those.
+  Tags only some photos have show outlined with a count (e.g. `Portra 400 2/5`):
+  click one to give it to all, or × to take it off all. A thumbnail's `+n`
+  shows how many tags it has beyond the shared ones.
 - **In the panel**, for each photo: **Crop** (with **Auto-trim border** for
   frames and film rebates) or remove it. For the batch: tags in every category,
   with autocomplete from the tags already in your Lookbook, and **Make

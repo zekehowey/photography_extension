@@ -9,8 +9,30 @@
 		type TagInput
 	} from './tags.ts';
 
-	let { tags = $bindable([]), suggestions = [] }: { tags: TagInput[]; suggestions?: Tag[] } =
-		$props();
+	/** A tag only some of the photos being edited have (see PhotoTagEditor). */
+	interface PartialTag extends TagInput {
+		count: number;
+	}
+
+	let {
+		tags = $bindable([]),
+		suggestions = [],
+		partial = [],
+		total = 0,
+		onfill,
+		onremovepartial
+	}: {
+		tags: TagInput[];
+		suggestions?: Tag[];
+		/** tags on some but not all of the photos; shown outlined, with a count */
+		partial?: PartialTag[];
+		/** how many photos are being edited, for the counts */
+		total?: number;
+		/** give a partial tag to every photo being edited */
+		onfill?: (tag: TagInput) => void;
+		/** take a partial tag off every photo being edited */
+		onremovepartial?: (tag: TagInput) => void;
+	} = $props();
 
 	let drafts: Record<string, string> = $state({});
 	const uid = $props.id();
@@ -82,7 +104,8 @@
 	}
 
 	function remove(tag: TagInput) {
-		tags = tags.filter((t) => t !== tag);
+		const slug = slugify(tag.name);
+		tags = tags.filter((t) => t.category !== tag.category || slugify(t.name) !== slug);
 	}
 
 	function open(category: Category, input: HTMLInputElement) {
@@ -132,6 +155,25 @@
 					<span class="chip">
 						{tag.name}
 						<button type="button" onclick={() => remove(tag)} aria-label="Remove {tag.name}">
+							×
+						</button>
+					</span>
+				{/each}
+				{#each partial.filter((t) => t.category === category.id) as tag (tag.name)}
+					<span class="chip partial">
+						<button
+							type="button"
+							class="fill"
+							onclick={() => onfill?.(tag)}
+							title="On {tag.count} of {total} photos. Click to add it to all {total}."
+						>
+							{tag.name}<span class="count">{tag.count}/{total}</span>
+						</button>
+						<button
+							type="button"
+							onclick={() => onremovepartial?.(tag)}
+							aria-label="Remove {tag.name} from all {total}"
+						>
 							×
 						</button>
 					</span>
@@ -225,6 +267,29 @@
 		padding: 0 0.25rem;
 		font-size: 1rem;
 		line-height: 1;
+	}
+	/* on some of the photos being edited, not all */
+	.chip.partial {
+		background: transparent;
+		color: var(--fg);
+		box-shadow: inset 0 0 0 1px var(--muted);
+		border: 0;
+	}
+	.chip.partial .fill {
+		display: inline-flex;
+		align-items: baseline;
+		gap: 0.35rem;
+		padding: 0;
+		font-size: inherit;
+	}
+	.chip.partial .fill:hover {
+		text-decoration: underline;
+		text-underline-offset: 0.2em;
+	}
+	.chip .count {
+		font-size: 0.6875rem;
+		color: var(--muted);
+		font-variant-numeric: tabular-nums;
 	}
 	.combo {
 		position: relative;
